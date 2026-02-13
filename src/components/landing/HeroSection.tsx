@@ -5,7 +5,7 @@ import { MapPin, Sparkles } from "lucide-react";
 
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden py-20 md:py-32">
+    <section className="relative overflow-hidden py-8 md:py-12">
       <div className="absolute inset-0 -z-10">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-50 via-background to-purple-50 dark:from-blue-950/20 dark:via-background dark:to-purple-950/20" />
         <motion.div
@@ -34,7 +34,7 @@ export function HeroSection() {
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.1 }}
-          className="mb-6 text-4xl font-bold tracking-tight md:text-6xl lg:text-7xl"
+          className="mb-4 text-3xl font-bold tracking-tight md:text-5xl lg:text-6xl"
         >
           Plan Your Dream
           <br />
@@ -46,7 +46,7 @@ export function HeroSection() {
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.2 }}
-          className="mx-auto mb-10 max-w-2xl text-lg text-muted-foreground"
+          className="mx-auto mb-6 max-w-2xl text-base text-muted-foreground"
         >
           Create personalized travel itineraries in seconds. Choose your destination,
           set your preferences, and let Voyago craft the perfect trip for you.
