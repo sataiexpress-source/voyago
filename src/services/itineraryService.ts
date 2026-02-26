@@ -1,5 +1,27 @@
-// TODO: connect to n8n webhook
 import { Itinerary, MultiCityItinerary, Destination, SearchFormData, MultiDestFormData, DayPlan, Activity } from "@/types";
+
+// ── n8n Configuration ───────────────────────────────────────────────
+// Set this to your n8n webhook URL. When n8n is running, the app will
+// use the AI agent. When it's not reachable, it falls back to mock data.
+const N8N_WEBHOOK_URL = process.env.NEXT_PUBLIC_N8N_WEBHOOK_URL || "http://localhost:5678/webhook/voyago-plan";
+
+async function callN8n(payload: Record<string, unknown>): Promise<unknown | null> {
+  try {
+    const res = await fetch(N8N_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(60000), // 60s timeout for AI generation
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    console.warn("n8n not reachable, falling back to mock data");
+    return null;
+  }
+}
+
+// ── Mock Data Fallback ──────────────────────────────────────────────
 
 const CITY_COORDINATES: Record<string, [number, number]> = {
   "Paris": [48.8566, 2.3522],
@@ -80,6 +102,7 @@ function generateActivities(destination: string, style: string): { morning: Acti
     ],
   ];
 
+  void style;
   const idx = () => Math.floor(Math.random() * 3);
   return {
     morning: morningOptions[idx()],
@@ -115,17 +138,12 @@ function generateDayPlan(day: number, destination: string, style: string): DayPl
   };
 }
 
-// TODO: connect to n8n webhook
-export async function generateItinerary(formData: SearchFormData): Promise<Itinerary> {
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-
+function generateMockItinerary(formData: SearchFormData): Itinerary {
   const dayPlans: DayPlan[] = [];
   for (let i = 1; i <= formData.days; i++) {
     dayPlans.push(generateDayPlan(i, formData.destination, formData.travelStyle));
   }
-
   const totalBudget = dayPlans.reduce((sum, d) => sum + d.estimatedCost, 0);
-
   return {
     id: crypto.randomUUID(),
     destination: formData.destination,
@@ -140,10 +158,63 @@ export async function generateItinerary(formData: SearchFormData): Promise<Itine
   };
 }
 
-// TODO: connect to n8n webhook
-export async function generateMultiCityItinerary(formData: MultiDestFormData): Promise<MultiCityItinerary> {
-  await new Promise((resolve) => setTimeout(resolve, 2500));
+// ── Public API ───────────────────────────────────────────────────────
 
+export async function generateItinerary(formData: SearchFormData): Promise<Itinerary> {
+  const n8nResult = await callN8n({
+    mode: "search",
+    destination: formData.destination,
+    days: formData.days,
+    month: formData.month,
+    travelStyle: formData.travelStyle,
+    weather: formData.weather,
+  });
+
+  if (n8nResult && typeof n8nResult === "object" && "dayPlans" in (n8nResult as Record<string, unknown>)) {
+    const data = n8nResult as Record<string, unknown>;
+    return {
+      id: (data.id as string) || crypto.randomUUID(),
+      destination: formData.destination,
+      days: formData.days,
+      month: formData.month,
+      travelStyle: formData.travelStyle,
+      weather: formData.weather,
+      totalBudget: (data.totalBudget as number) || 0,
+      currency: "USD",
+      dayPlans: data.dayPlans as DayPlan[],
+      createdAt: (data.createdAt as string) || new Date().toISOString(),
+    };
+  }
+
+  // Fallback to mock
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  return generateMockItinerary(formData);
+}
+
+export async function generateMultiCityItinerary(formData: MultiDestFormData): Promise<MultiCityItinerary> {
+  const n8nResult = await callN8n({
+    mode: "multi",
+    cities: formData.cities,
+    totalDays: formData.totalDays,
+    season: formData.season,
+  });
+
+  if (n8nResult && typeof n8nResult === "object" && "dayPlans" in (n8nResult as Record<string, unknown>)) {
+    const data = n8nResult as Record<string, unknown>;
+    return {
+      id: (data.id as string) || crypto.randomUUID(),
+      cities: (data.cities as MultiCityItinerary["cities"]) || [],
+      totalDays: formData.totalDays,
+      season: formData.season,
+      totalBudget: (data.totalBudget as number) || 0,
+      currency: "USD",
+      dayPlans: data.dayPlans as DayPlan[],
+      createdAt: (data.createdAt as string) || new Date().toISOString(),
+    };
+  }
+
+  // Fallback to mock
+  await new Promise((resolve) => setTimeout(resolve, 2500));
   const daysPerCity = Math.max(1, Math.floor(formData.totalDays / formData.cities.length));
   const remainder = formData.totalDays - daysPerCity * formData.cities.length;
 
@@ -163,7 +234,6 @@ export async function generateMultiCityItinerary(formData: MultiDestFormData): P
   }
 
   const totalBudget = dayPlans.reduce((sum, d) => sum + d.estimatedCost, 0);
-
   return {
     id: crypto.randomUUID(),
     cities,
@@ -176,8 +246,26 @@ export async function generateMultiCityItinerary(formData: MultiDestFormData): P
   };
 }
 
-// TODO: connect to n8n webhook
 export async function getRecommendedDestinations(preference: "warm" | "cold"): Promise<Destination[]> {
+  const currentMonth = new Date().toLocaleString("default", { month: "long" });
+
+  const n8nResult = await callN8n({
+    mode: "recommend",
+    month: currentMonth,
+    weather: preference,
+  });
+
+  if (n8nResult && typeof n8nResult === "object" && "destinations" in (n8nResult as Record<string, unknown>)) {
+    const data = n8nResult as Record<string, unknown>;
+    const destinations = data.destinations as Destination[];
+    return destinations.map((d) => ({
+      ...d,
+      imageUrl: d.imageUrl || `/images/${d.name?.toLowerCase()}.jpg`,
+      type: preference,
+    }));
+  }
+
+  // Fallback to mock
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
   const warmDestinations: Destination[] = [
@@ -195,15 +283,40 @@ export async function getRecommendedDestinations(preference: "warm" | "cold"): P
   return preference === "warm" ? warmDestinations : coldDestinations;
 }
 
-// TODO: connect to n8n webhook
 export async function refineItinerary(itinerary: Itinerary, refinement: string): Promise<Itinerary> {
-  await new Promise((resolve) => setTimeout(resolve, 2000));
+  const n8nResult = await callN8n({
+    mode: "refine",
+    refinement,
+    previousPlan: JSON.stringify({
+      destination: itinerary.destination,
+      days: itinerary.days,
+      month: itinerary.month,
+      travelStyle: itinerary.travelStyle,
+      dayPlans: itinerary.dayPlans,
+    }),
+    destination: itinerary.destination,
+    days: itinerary.days,
+    month: itinerary.month,
+    travelStyle: itinerary.travelStyle,
+  });
 
+  if (n8nResult && typeof n8nResult === "object" && "dayPlans" in (n8nResult as Record<string, unknown>)) {
+    const data = n8nResult as Record<string, unknown>;
+    return {
+      ...itinerary,
+      id: (data.id as string) || crypto.randomUUID(),
+      dayPlans: data.dayPlans as DayPlan[],
+      totalBudget: (data.totalBudget as number) || 0,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  // Fallback to mock
+  await new Promise((resolve) => setTimeout(resolve, 2000));
   const newDayPlans = itinerary.dayPlans.map((day) => ({
     ...generateDayPlan(day.day, itinerary.destination, itinerary.travelStyle),
     city: day.city,
   }));
-
   const totalBudget = newDayPlans.reduce((sum, d) => sum + d.estimatedCost, 0);
 
   return {

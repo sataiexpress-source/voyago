@@ -1,0 +1,146 @@
+{
+  "name": "Voyago Travel Planner",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voyago-plan",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "voyago-plan"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\n\nconst mode = body.mode; // 'search' | 'recommend' | 'multi' | 'refine'\nconst destination = body.destination || '';\nconst days = body.days || 5;\nconst month = body.month || '';\nconst travelStyle = body.travelStyle || 'moderate';\nconst weather = body.weather || '';\nconst cities = body.cities || [];\nconst season = body.season || '';\nconst refinement = body.refinement || '';\nconst previousPlan = body.previousPlan || '';\n\nlet prompt = '';\n\nif (mode === 'search') {\n  prompt = `You are an expert travel planner. Create a detailed ${days}-day travel itinerary for ${destination} in ${month}.\n\nTravel style: ${travelStyle}\nWeather preference: ${weather}\n\nIMPORTANT: You MUST respond with valid JSON only, no markdown, no code fences, no extra text.\n\nRespond with this exact JSON structure:\n{\n  \"destination\": \"${destination}\",\n  \"days\": ${days},\n  \"month\": \"${month}\",\n  \"travelStyle\": \"${travelStyle}\",\n  \"weather\": \"${weather}\",\n  \"totalBudget\": <number>,\n  \"currency\": \"USD\",\n  \"dayPlans\": [\n    {\n      \"day\": 1,\n      \"city\": \"${destination}\",\n      \"morning\": [\n        {\n          \"time\": \"8:00 AM\",\n          \"title\": \"<activity name>\",\n          \"description\": \"<brief description>\",\n          \"duration\": \"<e.g. 2 hours>\",\n          \"type\": \"<attraction|restaurant|activity|transport|hotel>\",\n          \"cost\": <number>,\n          \"coordinates\": [<lat>, <lng>]\n        }\n      ],\n      \"afternoon\": [ ... same structure ... ],\n      \"evening\": [ ... same structure ... ],\n      \"hotel\": {\n        \"time\": \"10:00 PM\",\n        \"title\": \"<hotel name>\",\n        \"description\": \"<brief description>\",\n        \"duration\": \"overnight\",\n        \"type\": \"hotel\",\n        \"cost\": <number>,\n        \"coordinates\": [<lat>, <lng>]\n      },\n      \"estimatedCost\": <number>\n    }\n  ]\n}\n\nUse real places, restaurants, and hotels. Include accurate GPS coordinates. Each time section should have 2-3 activities. Use web search to find current, real recommendations.`;\n} else if (mode === 'recommend') {\n  prompt = `You are an expert travel advisor. The current month is ${month}. The user prefers ${weather} weather destinations.\n\nSuggest 3 perfect travel destinations.\n\nIMPORTANT: You MUST respond with valid JSON only, no markdown, no code fences, no extra text.\n\nRespond with this exact JSON structure:\n{\n  \"destinations\": [\n    {\n      \"name\": \"<city name>\",\n      \"country\": \"<country>\",\n      \"description\": \"<2-3 sentences about why this is perfect>\",\n      \"temperature\": \"<typical temp range>\",\n      \"type\": \"${weather === 'warm' ? 'warm' : 'cold'}\",\n      \"coordinates\": [<lat>, <lng>]\n    }\n  ]\n}\n\nUse web search to find current seasonal recommendations and accurate information.`;\n} else if (mode === 'multi') {\n  const cityList = cities.join(', ');\n  const totalDays = body.totalDays || 10;\n  prompt = `You are an expert travel planner. Create a multi-city itinerary covering: ${cityList}.\n\nTotal trip days: ${totalDays}\nSeason: ${season}\n\nDistribute days optimally across cities based on how much there is to see.\n\nIMPORTANT: You MUST respond with valid JSON only, no markdown, no code fences, no extra text.\n\nRespond with this exact JSON structure:\n{\n  \"cities\": [\n    { \"city\": \"<name>\", \"days\": <number>, \"coordinates\": [<lat>, <lng>] }\n  ],\n  \"totalDays\": ${totalDays},\n  \"season\": \"${season}\",\n  \"totalBudget\": <number>,\n  \"currency\": \"USD\",\n  \"dayPlans\": [\n    {\n      \"day\": 1,\n      \"city\": \"<city name>\",\n      \"morning\": [\n        {\n          \"time\": \"8:00 AM\",\n          \"title\": \"<activity name>\",\n          \"description\": \"<brief description>\",\n          \"duration\": \"<e.g. 2 hours>\",\n          \"type\": \"<attraction|restaurant|activity|transport|hotel>\",\n          \"cost\": <number>,\n          \"coordinates\": [<lat>, <lng>]\n        }\n      ],\n      \"afternoon\": [ ... ],\n      \"evening\": [ ... ],\n      \"hotel\": { \"time\": \"10:00 PM\", \"title\": \"<hotel>\", \"description\": \"...\", \"duration\": \"overnight\", \"type\": \"hotel\", \"cost\": <number>, \"coordinates\": [<lat>, <lng>] },\n      \"estimatedCost\": <number>\n    }\n  ]\n}\n\nUse real places and accurate coordinates. Use web search for current info.`;\n} else if (mode === 'refine') {\n  prompt = `You are an expert travel planner. The user has an existing travel plan and wants modifications.\n\nExisting plan summary: ${previousPlan}\n\nUser's refinement request: \"${refinement}\"\n\nIMPORTANT: You MUST respond with valid JSON only, no markdown, no code fences, no extra text.\n\nGenerate an updated itinerary incorporating the user's feedback. Keep the same JSON structure as the original plan but with the requested changes applied. Use web search to find real, current alternatives where needed.\n\n${previousPlan}`;\n}\n\nreturn [{ json: { prompt, mode } }];"
+      },
+      "id": "build-prompt",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "options": {
+          "systemMessage": "You are Voyago, an expert AI travel planning assistant. You create detailed, realistic travel itineraries with real places, accurate coordinates, and current pricing. Always respond with valid JSON only. Never include markdown formatting, code fences, or explanatory text outside the JSON. Use web search to verify current information about destinations, restaurants, hotels, and attractions."
+        }
+      },
+      "id": "ai-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "model": "llama3:latest",
+        "options": {
+          "temperature": 0.7,
+          "numCtx": 8192
+        }
+      },
+      "id": "ollama-model",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [560, 520]
+    },
+    {
+      "parameters": {},
+      "id": "simple-memory",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [720, 520]
+    },
+    {
+      "parameters": {},
+      "id": "web-search",
+      "name": "Web Search",
+      "type": "@n8n/n8n-nodes-langchain.toolSearchWeb",
+      "typeVersion": 1,
+      "position": [880, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "const agentOutput = $input.first().json.output || $input.first().json.text || '';\nconst mode = $('Build Prompt').first().json.mode;\n\nlet parsed;\ntry {\n  // Try to extract JSON from the response (handle if model wraps in markdown)\n  let jsonStr = agentOutput;\n  const fenceMatch = jsonStr.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n  if (fenceMatch) jsonStr = fenceMatch[1];\n  jsonStr = jsonStr.trim();\n  parsed = JSON.parse(jsonStr);\n} catch (e) {\n  parsed = { error: 'Failed to parse AI response', raw: agentOutput };\n}\n\n// Add metadata\nif (!parsed.error) {\n  parsed.id = require('crypto').randomUUID();\n  parsed.createdAt = new Date().toISOString();\n  if (mode === 'recommend') {\n    // destinations array already in parsed\n  } else {\n    parsed.totalBudget = parsed.totalBudget || parsed.dayPlans?.reduce((sum, d) => sum + (d.estimatedCost || 0), 0) || 0;\n  }\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "parse-response",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json"
+      },
+      "id": "webhook-response",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1100, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [{ "node": "Build Prompt", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [{ "node": "AI Agent", "type": "main", "index": 0 }]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [{ "node": "Parse Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]
+      ]
+    },
+    "Web Search": {
+      "ai_tool": [
+        [{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [{ "node": "Respond to Webhook", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [
+    { "name": "voyago" },
+    { "name": "travel-planner" }
+  ]
+}
